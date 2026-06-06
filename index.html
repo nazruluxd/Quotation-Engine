@@ -1,0 +1,1034 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>White-Label Quotation Engine</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400;1,600&family=DM+Serif+Display:ital@0;1&display=swap" rel="stylesheet">
+<style>
+/* Direct TTF @font-face for Noto Sans Arabic — required for html2canvas/PDF rendering. */
+@font-face { font-family: 'Noto Sans Arabic'; font-style: normal; font-weight: 400; font-display: swap; src: url('https://fonts.gstatic.com/s/notosansarabic/v33/nwpxtLGrOAZMl5nJ_wfgRg3DrWFZWsnVBJ_sS6tlqHHFlhQ5l3sQWIHPqzCfyGyvuw.ttf') format('truetype'); }
+@font-face { font-family: 'Noto Sans Arabic'; font-style: normal; font-weight: 600; font-display: swap; src: url('https://fonts.gstatic.com/s/notosansarabic/v33/nwpxtLGrOAZMl5nJ_wfgRg3DrWFZWsnVBJ_sS6tlqHHFlhQ5l3sQWIHPqzCfFmuvuw.ttf') format('truetype'); }
+@font-face { font-family: 'Noto Sans Arabic'; font-style: normal; font-weight: 700; font-display: swap; src: url('https://fonts.gstatic.com/s/notosansarabic/v33/nwpxtLGrOAZMl5nJ_wfgRg3DrWFZWsnVBJ_sS6tlqHHFlhQ5l3sQWIHPqzCfL2uvuw.ttf') format('truetype'); }
+
+/* ─── CSS Custom Properties ─────────────────────────────────────── */
+:root {
+  --blue:     #1a56db; --blue-lt:  #eff4ff; --blue-dk:  #0f3399;
+  --ink:      #0f172a; --muted:    #64748b; --rule:     #e2e8f0;
+  --bg:       #f1f5f9; --white:    #ffffff; --red:      #dc2626;
+  --a4-w: 210mm; --a4-h: 297mm; --doc-pad: 11mm;
+}
+
+/* ─── Reset / Base ──────────────────────────────────────────────── */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body { font-family: 'DM Sans', 'Helvetica Neue', Arial, sans-serif; background: var(--bg); color: var(--ink); min-height: 100vh; }
+.arabic { font-family: 'Noto Sans Arabic', 'Arial', sans-serif; }
+
+/* ─── Scrollbar ─────────────────────────────────────────────────── */
+::-webkit-scrollbar { width: 5px; height: 5px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 99px; }
+
+/* ─── Input / Textarea Base ─────────────────────────────────────── */
+input, textarea, select {
+  font-family: inherit; font-size: 12px; outline: none; border: 1.5px solid var(--rule);
+  border-radius: 8px; background: var(--white); color: var(--ink);
+  transition: border-color .15s, box-shadow .15s; width: 100%; padding: 7px 10px;
+}
+input:focus, textarea:focus, select:focus { border-color: var(--blue); box-shadow: 0 0 0 3px rgba(26,86,219,.12); }
+input[type="file"] { padding: 4px; font-size: 11px; }
+
+/* ─── Label ─────────────────────────────────────────────────────── */
+label { font-size: 10px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); display: block; margin-bottom: 4px; }
+
+/* ─── Section Card ──────────────────────────────────────────────── */
+.card { background: var(--white); border: 1px solid var(--rule); border-radius: 14px; padding: 18px; }
+.card-title { font-size: 9px; font-weight: 800; letter-spacing: .15em; text-transform: uppercase; color: #94a3b8; display: flex; align-items: center; gap: 6px; margin-bottom: 14px; }
+.card-title::before { content:''; width:6px; height:6px; border-radius:50%; background:var(--blue); flex-shrink:0; }
+
+/* ─── Buttons ───────────────────────────────────────────────────── */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 8px 16px; border-radius: 10px; font-size: 12px; font-weight: 700; cursor: pointer; border: none; transition: all .15s; -webkit-user-select: none; user-select: none; }
+.btn:active { transform: scale(.97); }
+.btn-primary { background: var(--blue); color: #fff; box-shadow: 0 4px 14px rgba(26,86,219,.25); }
+.btn-primary:hover { background: #1447c2; }
+.btn-ghost { background: #f1f5f9; color: var(--ink); }
+.btn-ghost:hover { background: #e2e8f0; }
+.btn-danger { background: #fee2e2; color: #ef4444; }
+.btn-danger:hover { background: #fecaca; }
+.btn-sm { padding: 5px 11px; font-size: 10px; border-radius: 8px; }
+.btn-add { background: #eff4ff; color: var(--blue); font-size: 10px; font-weight: 800; padding: 4px 12px; border-radius: 99px; border: none; cursor: pointer; transition: background .15s; }
+.btn-add:hover { background: #dbeafe; }
+
+/* ─── Sidebar ───────────────────────────────────────────────────── */
+#sidebar { width: 380px; min-width: 340px; max-width: 400px; display: flex; flex-direction: column; gap: 14px; }
+
+/* ─── A4 Document ───────────────────────────────────────────────── */
+#doc {
+  width: var(--a4-w); min-height: var(--a4-h); background: var(--white); padding: var(--doc-pad);
+  box-shadow: 0 8px 40px rgba(0,0,0,.12), 0 2px 8px rgba(0,0,0,.06);
+  display: flex; flex-direction: column; position: relative;
+  -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale;
+  font-size: 10pt; line-height: 1.45; color: var(--ink);
+}
+
+/* ─── Item Editor Card ──────────────────────────────────────────── */
+.item-card { background: #f8fafc; border: 1.5px solid var(--rule); border-radius: 10px; padding: 12px; position: relative; transition: border-color .2s, background .2s; }
+.item-card:hover { border-color: #bfdbfe; background: var(--white); }
+.item-remove { position: absolute; top: -8px; right: -8px; width: 22px; height: 22px; background: #ef4444; color: #fff; border: none; border-radius: 50%; font-size: 13px; line-height: 1; cursor: pointer; display: flex; align-items: center; justify-content: center; opacity: 0; transition: opacity .15s, transform .15s; z-index: 5; }
+.item-card:hover .item-remove { opacity: 1; }
+.item-remove:hover { transform: scale(1.15); }
+
+/* ─── Toast ─────────────────────────────────────────────────────── */
+#toast {
+  position: fixed; top: 72px; right: 20px; z-index: 9999; background: #1e293b; color: #fff;
+  padding: 10px 18px; border-radius: 12px; font-size: 12px; font-weight: 600; display: flex; align-items: center; gap: 8px;
+  box-shadow: 0 8px 30px rgba(0,0,0,.2); transform: translateX(calc(100% + 30px)); opacity: 0;
+  transition: transform .3s cubic-bezier(.34,1.56,.64,1), opacity .2s; pointer-events: none;
+}
+#toast.show { transform: translateX(0); opacity: 1; }
+#toast-dot { width: 7px; height: 7px; border-radius: 50%; background: #60a5fa; }
+#toast-dot.pulse { animation: pulse 1s infinite; }
+@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.4} }
+
+/* ─── Modal ─────────────────────────────────────────────────────── */
+#modal-backdrop {
+  position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(15, 23, 42, 0.6);
+  backdrop-filter: blur(4px); z-index: 2000; display: none; align-items: center; justify-content: center;
+  opacity: 0; transition: opacity 0.2s;
+}
+#modal-backdrop.show { display: flex; opacity: 1; }
+.modal-content {
+  background: #fff; border-radius: 16px; width: 900px; max-width: 95vw; max-height: 90vh;
+  box-shadow: 0 20px 60px rgba(0,0,0,0.2); display: flex; flex-direction: column; overflow: hidden;
+  transform: translateY(20px); transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+#modal-backdrop.show .modal-content { transform: translateY(0); }
+.modal-header { padding: 16px 24px; border-bottom: 1px solid var(--rule); display: flex; justify-content: space-between; align-items: center; }
+.modal-body { display: flex; flex: 1; overflow: hidden; min-height: 400px; }
+.modal-sidebar { width: 260px; border-right: 1px solid var(--rule); background: #f8fafc; display: flex; flex-direction: column; }
+.profile-list { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 6px; }
+.profile-item { padding: 10px 14px; border-radius: 8px; cursor: pointer; font-size: 13px; font-weight: 600; color: var(--ink); border: 1px solid transparent; transition: all 0.15s; }
+.profile-item:hover { background: #e2e8f0; }
+.profile-item.active { background: var(--blue-lt); color: var(--blue); border-color: #bfdbfe; }
+.modal-main { flex: 1; overflow-y: auto; padding: 24px; }
+.form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.full-col { grid-column: 1 / -1; }
+.logo-preview-box { width: 100px; height: 100px; border: 1px dashed #cbd5e1; border-radius: 8px; display: flex; align-items: center; justify-content: center; background: #f8fafc; overflow: hidden; }
+.logo-preview-box img, .logo-preview-box svg { max-width: 100%; max-height: 100%; object-fit: contain; }
+
+/* ─── Nav ───────────────────────────────────────────────────────── */
+#topnav {
+  background: rgba(255,255,255,.85); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--rule); position: sticky; top: 0; z-index: 100;
+  height: 60px; display: flex; align-items: center; padding: 0 24px; justify-content: space-between;
+}
+
+/* ─── Document internals ────────────────────────────────────────── */
+#doc-header { display: flex; justify-content: space-between; align-items: flex-start; padding-bottom: 4mm; border-bottom: 1px solid #e2e8f0; margin-bottom: 4mm; }
+#doc-meta { display: flex; justify-content: space-between; gap: 5mm; margin-bottom: 4mm; }
+#doc-table { width: 100%; border-collapse: collapse; }
+#doc-table thead tr { border-top: 1.5pt solid var(--ink); border-bottom: 1.5pt solid var(--ink); }
+#doc-table thead th { padding: 3.5pt 0; font-size: 7.5pt; font-weight: 800; text-transform: uppercase; letter-spacing: .07em; color: var(--ink); white-space: nowrap; }
+#doc-table thead th.left { text-align: left; }
+#doc-table thead th.center { text-align: center; }
+#doc-table thead th.right { text-align: right; }
+#doc-table tbody tr { border-bottom: 1px solid #f1f5f9; }
+#doc-table tbody td { padding: 4pt 4pt; vertical-align: top; font-size: 8.5pt; }
+#doc-table tfoot tr { border-top: none; }
+#doc-footer { margin-top: 5mm; padding-top: 5mm; border-top: 1.5pt solid var(--ink); page-break-inside: avoid; break-inside: avoid; }
+tr { page-break-inside: avoid; break-inside: avoid; }
+
+/* ─── Print / PDF Styles ─────────────────────────────────────────── */
+@page { size: A4 portrait; margin: 0; }
+@media print {
+  .no-print { display: none !important; }
+  html { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; color-adjust: exact !important; }
+  html, body { width: 210mm !important; height: 297mm !important; overflow: hidden !important; background: #fff !important; margin: 0 !important; padding: 0 !important; }
+  #layout { display: block !important; padding: 0 !important; margin: 0 !important; }
+  #main-canvas { overflow: visible !important; padding: 0 !important; margin: 0 !important; }
+  #doc { box-shadow: none !important; border-radius: 0 !important; min-height: unset !important; }
+  tr, #doc-footer { page-break-inside: avoid !important; break-inside: avoid !important; }
+}
+
+/* ─── Total bubble ───────────────────────────────────────────────── */
+.total-bubble { background: var(--blue); color: #fff; border-radius: 12pt; padding: 10pt 14pt; display: flex; justify-content: space-between; align-items: center; }
+
+/* ─── Layout ────────────────────────────────────────────────────── */
+#layout { display: flex; gap: 28px; max-width: 1380px; margin: 0 auto; padding: 24px; align-items: flex-start; }
+#main-canvas { flex: 1; overflow-x: auto; padding-bottom: 48px; }
+.terms-text { border-left: 2pt solid #dbeafe; padding-left: 8pt; font-size: 8pt; color: #475569; line-height: 1.65; white-space: pre-wrap; }
+.meta-box { background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 10pt; padding: 9pt 12pt; }
+.sig-line { height: 1px; background: #e2e8f0; margin: 3pt 0 2pt; }
+.sig-name { font-size: 10pt; font-style: italic; font-weight: 600; color: #1e3a8a; min-height: 16pt; }
+.sig-title { font-size: 6.5pt; font-weight: 800; text-transform: uppercase; letter-spacing: .12em; color: #94a3b8; }
+.sig-block { text-align: center; width: 36mm; }
+#out-words { font-size: 7.5pt; font-weight: 800; text-transform: uppercase; font-style: italic; color: #1e3a8a; text-align: right; margin-top: 6pt; line-height: 1.4; }
+
+/* ─── Autocomplete ──────────────────────────────────────────────── */
+#in-name-wrapper { position: relative; }
+#company-dropdown { position: absolute; display: none; background: var(--white); border: 1.5px solid var(--rule); border-radius: 8px; max-height: 260px; overflow-y: auto; z-index: 1000; box-shadow: 0 4px 16px rgba(0,0,0,.12); width: 100%; margin-top: 4px; }
+.company-option { padding: 9px 12px; cursor: pointer; font-size: 12px; color: var(--ink); border-bottom: 1px solid #f1f5f9; transition: background .12s; }
+.company-option:last-child { border-bottom: none; }
+.company-option:hover { background: var(--blue-lt); color: var(--blue); font-weight: 600; }
+</style>
+</head>
+<body>
+
+<!-- ── Toast ───────────────────────────────────────────────────────── -->
+<div id="toast" role="alert" aria-live="polite"><div id="toast-dot"></div><span id="toast-msg">Processing…</span></div>
+
+<!-- ── Profile Manager Modal ───────────────────────────────────────── -->
+<div id="modal-backdrop" class="no-print">
+  <div class="modal-content">
+    <div class="modal-header">
+      <div style="font-size:16px; font-weight:800; color:var(--ink);">Company Profiles Manager</div>
+      <button class="btn btn-ghost btn-sm" onclick="closeModal()">✕ Close</button>
+    </div>
+    <div class="modal-body">
+      <!-- Sidebar List -->
+      <div class="modal-sidebar">
+        <div class="profile-list" id="modal-profile-list"></div>
+        <div style="padding:12px; border-top:1px solid var(--rule); display:flex; flex-direction:column; gap:8px;">
+          <button class="btn btn-primary" style="width:100%;" onclick="createNewProfile()">+ New Profile</button>
+          <div style="display:flex; gap:8px;">
+            <button class="btn btn-ghost btn-sm" style="flex:1;" onclick="exportProfiles()">Export</button>
+            <label class="btn btn-ghost btn-sm" style="flex:1; margin:0; text-align:center;">
+              Import <input type="file" id="import-file" accept=".json" style="display:none;" onchange="importProfiles(event)">
+            </label>
+          </div>
+        </div>
+      </div>
+      <!-- Edit Form -->
+      <div class="modal-main" id="modal-edit-form" style="display:none;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px;">
+          <div style="font-size:18px; font-weight:800;" id="edit-header-title">Edit Profile</div>
+          <div style="display:flex; gap:8px;">
+            <button class="btn btn-danger btn-sm" id="btn-delete-profile" onclick="deleteCurrentProfile()">Delete</button>
+            <button class="btn btn-ghost btn-sm" onclick="duplicateCurrentProfile()">Duplicate</button>
+            <button class="btn btn-primary btn-sm" onclick="saveCurrentProfile()">Save Profile</button>
+          </div>
+        </div>
+        
+        <div class="form-grid">
+          <div class="full-col">
+            <label>Profile Identifier (Internal Name)</label>
+            <input id="prof-name" placeholder="e.g. My Main Company">
+          </div>
+          
+          <div class="full-col" style="display:flex; gap:16px; align-items:center; padding:12px; background:#f8fafc; border:1px solid var(--rule); border-radius:10px;">
+            <div class="logo-preview-box" id="prof-logo-preview"></div>
+            <div style="flex:1;">
+              <label>Company Logo</label>
+              <input type="file" accept="image/png, image/jpeg, image/svg+xml" onchange="handleLogoUpload(event)">
+              <div style="font-size:10px; color:var(--muted); margin-top:4px;">Upload PNG, JPG, or SVG. Will be resized automatically. Leave blank to use default.</div>
+              <button class="btn btn-ghost btn-sm" style="margin-top:8px;" onclick="clearLogo()">Clear Logo</button>
+            </div>
+          </div>
+
+          <div><label>English Company Name</label><input id="prof-en-name"></div>
+          <div dir="rtl" class="arabic"><label style="text-align:right;">اسم الشركة باللغة العربية</label><input id="prof-ar-name"></div>
+          
+          <div><label>P.O. Box</label><input id="prof-po"></div>
+          <div><label>City & Country</label><input id="prof-city"></div>
+          
+          <div><label>Telephone</label><input id="prof-tel"></div>
+          <div><label>Mobile</label><input id="prof-mob"></div>
+          
+          <div><label>Email 1</label><input id="prof-email1"></div>
+          <div><label>Email 2</label><input id="prof-email2"></div>
+          
+          <div class="full-col"><label>Website</label><input id="prof-web"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ── Top Navigation ────────────────────────────────────────────── -->
+<nav id="topnav" class="no-print">
+  <div style="display:flex;align-items:center;gap:12px;">
+    <div style="width:38px;height:38px;background:var(--ink);border-radius:10px;display:flex;align-items:center;justify-content:center;">
+      <svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="#fff" stroke-width="2.2">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/>
+      </svg>
+    </div>
+    <div>
+      <div style="font-size:15px;font-weight:800;color:var(--ink);line-height:1.1">White-Label <span style="color:var(--blue)">Engine</span></div>
+      <div style="font-size:9px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#94a3b8">Pro Quotation Builder</div>
+    </div>
+  </div>
+  <div style="display:flex;gap:8px;align-items:center;">
+    <button class="btn btn-ghost" onclick="doPrint()">
+      <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
+      Print
+    </button>
+    <button id="pdf-btn" class="btn btn-primary" onclick="downloadPDF()">
+      <svg width="14" height="14" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M3 17a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm3.293-7.707a1 1 0 011.414 0L9 10.586V3a1 1 0 112 0v7.586l1.293-1.293a1 1 0 111.414 1.414l-3 3a1 1 0 01-1.414 0l-3-3a1 1 0 010-1.414z" clip-rule="evenodd"/></svg>
+      Download PDF
+    </button>
+  </div>
+</nav>
+
+<!-- ── Main Layout ────────────────────────────────────────────────── -->
+<div id="layout">
+
+  <!-- ── SIDEBAR ───────────────────────────────────────────────── -->
+  <aside id="sidebar" class="no-print">
+
+    <!-- Active Profile Selector -->
+    <div class="card" style="background:var(--blue-lt); border-color:#bfdbfe; padding:14px 18px;">
+      <div class="card-title" style="color:var(--blue); margin-bottom:8px;">Active Sender Profile</div>
+      <div style="display:flex; gap:8px;">
+        <select id="main-profile-select" onchange="switchActiveProfile(this.value)" style="flex:1; border-color:#93c5fd; font-weight:600;"></select>
+        <button class="btn btn-primary btn-sm" onclick="openModal()">Manage</button>
+      </div>
+    </div>
+
+    <!-- Customer -->
+    <div class="card">
+      <div class="card-title">Customer Information</div>
+      <div style="display:flex;flex-direction:column;gap:8px;">
+        <div><label>Company Name</label>
+          <div id="in-name-wrapper">
+            <input id="in-name" value="M/s Binladin Contracting Group" oninput="sync()" placeholder="Type to search company…" autocomplete="off">
+            <div id="company-dropdown"></div>
+          </div>
+        </div>
+        <div><label>Address</label><input id="in-addr" value="Dubai, UAE" oninput="sync()"></div>
+        <div><label>Attention</label><input id="in-attn" value="Mr. Aji" oninput="sync()"></div>
+      </div>
+    </div>
+
+    <!-- Metadata -->
+    <div class="card">
+      <div class="card-title">Quote Metadata</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+        <div><label>Quote #</label><input id="in-qno" value="43370" oninput="sync()"></div>
+        <div><label>Date</label><input type="date" id="in-date" value="2026-05-13" oninput="sync()"></div>
+        <div><label>Sales Person</label><input id="in-sales" value="Ravi" oninput="sync()"></div>
+        <div><label>VAT TRN</label><input id="in-trn" value="100390633400003" oninput="sync()"></div>
+      </div>
+    </div>
+
+    <!-- Line Items -->
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+        <div class="card-title" style="margin-bottom:0;">Line Items</div>
+        <button class="btn-add" onclick="addItem()">+ Add Job</button>
+      </div>
+      <div id="items-wrap" style="display:flex;flex-direction:column;gap:10px;max-height:600px;overflow-y:auto;padding-right:4px;"></div>
+    </div>
+
+    <!-- Footer / Signatures -->
+    <div class="card">
+      <div class="card-title">Footer Settings</div>
+      <div style="display:flex;flex-direction:column;gap:12px;">
+        <div>
+          <label>Terms &amp; Conditions</label>
+          <textarea id="in-terms" rows="6" oninput="sync()" style="line-height:1.6;resize:vertical;">1. Payment terms: 30 days credit against LPO.
+2. Delivery Timeline: 02 to 3 working days after final confirmation.
+3. Quotation Validity: 2 to 3 Days - Due to the Current Situation.
+4. Prices are based on the quoted quantity. any change in quantity may affect the price
+5. Orders cannot be cancelled once production has started.
+6. Design/sampling charges apply and will be adjusted against the final order.</textarea>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+          <div style="background:#f8fafc;border:1px solid var(--rule);border-radius:8px;padding:10px;">
+            <label style="color:#94a3b8;margin-bottom:6px;">Left Signatory</label>
+            <input id="in-s1n" placeholder="Name" oninput="sync()" style="margin-bottom:5px;">
+            <input id="in-s1t" value="CHECKED BY" oninput="sync()">
+          </div>
+          <div style="background:#f8fafc;border:1px solid var(--rule);border-radius:8px;padding:10px;">
+            <label style="color:#94a3b8;margin-bottom:6px;">Right Signatory</label>
+            <input id="in-s2n" value="Devdas" oninput="sync()" style="margin-bottom:5px;">
+            <input id="in-s2t" value="SALES DEPT" oninput="sync()">
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </aside>
+
+  <!-- ── DOCUMENT CANVAS ──────────────────────────────────────── -->
+  <main id="main-canvas">
+  <div id="doc">
+
+    <!-- ── DOC HEADER (DYNAMIC) ──────────────────────────── -->
+    <div id="doc-header">
+      <!-- Left: English contact -->
+      <div style="width:30%;font-size:8.5pt;line-height:1.75;color:#475569;">
+        <div id="hdr-en-name" style="font-weight:800;font-size:10.5pt;color:var(--ink);margin-bottom:5pt;letter-spacing:-.01em;line-height:1.2;"></div>
+        <div id="hdr-po"></div>
+        <div id="hdr-city"></div>
+        <div style="margin-top:3pt;">Tel.&nbsp; <span id="hdr-tel"></span></div>
+        <div>Mob. <span id="hdr-mob"></span></div>
+        <div style="margin-top:5pt;font-size:7.8pt;color:#64748b;line-height:1.65;">
+          <div id="hdr-email1"></div>
+          <div id="hdr-email2"></div>
+          <div id="hdr-web" style="color:var(--blue);font-weight:600;"></div>
+        </div>
+      </div>
+
+      <!-- Center: Logo -->
+      <div style="width:38%;display:flex;flex-direction:column;align-items:center;justify-content:center;">
+        <div id="logo-wrap" style="display:flex;align-items:center;justify-content:center;width:100%;height:140px;">
+          <!-- Dynamically injected -->
+        </div>
+      </div>
+
+      <!-- Right: Arabic contact -->
+      <div dir="rtl" class="arabic" style="width:30%;font-size:8.5pt;line-height:1.75;color:#475569;text-align:right;">
+        <div id="hdr-ar-name" dir="rtl" class="arabic" style="font-size:16pt;font-weight:400;color:var(--ink);margin-bottom:5pt;line-height:1.3;"></div>
+        <div><span id="hdr-ar-po"></span> <span id="hdr-ar-city"></span></div>
+        <div style="margin-top:3pt;">هاتف: <span id="hdr-ar-tel" dir="ltr" style="unicode-bidi:embed;"></span></div>
+        <div>جوال: <span id="hdr-ar-mob" dir="ltr" style="unicode-bidi:embed;"></span></div>
+        <div style="margin-top:5pt;font-size:7.8pt;color:#64748b;line-height:1.65;">
+          <div id="hdr-ar-email1"></div>
+          <div id="hdr-ar-email2"></div>
+          <div id="hdr-ar-web" style="color:var(--blue);font-weight:600;"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── CLIENT + META ──────────────────────────────── -->
+    <div id="doc-meta">
+      <div style="width:48%;">
+        <div style="display:inline-block;background:var(--ink);color:#fff;font-size:7pt;font-weight:800;letter-spacing:.14em;text-transform:uppercase;padding:3pt 9pt;border-radius:4pt;margin-bottom:8pt;">Quote For</div>
+        <div id="out-name" style="font-size:14pt;font-weight:800;color:var(--ink);line-height:1.2;margin-bottom:3pt;"></div>
+        <div id="out-addr" style="font-size:9pt;color:var(--muted);font-style:italic;margin-bottom:10pt;"></div>
+        <div style="display:flex;align-items:center;gap:8pt;padding-top:8pt;border-top:1px solid #f1f5f9;">
+          <span style="font-size:7.5pt;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:#cbd5e1;">Attention:</span>
+          <span id="out-attn" style="font-size:10pt;font-weight:700;color:var(--ink);"></span>
+        </div>
+      </div>
+      <div style="width:48%;" class="meta-box">
+        <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10pt;">
+          <div style="font-family:'DM Serif Display',serif;font-size:18pt;font-style:italic;color:var(--ink);letter-spacing:-.02em;">Quotation</div>
+          <div id="out-qno" style="font-size:15pt;font-weight:800;color:var(--red);font-family:monospace;"></div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:5pt;">
+          <div style="display:flex;justify-content:space-between;font-size:8.5pt;">
+            <span style="font-weight:700;color:#94a3b8;text-transform:uppercase;letter-spacing:.07em;">Issue Date</span>
+            <span id="out-date" style="font-weight:700;color:var(--ink);"></span>
+          </div>
+          <div style="display:flex;justify-content:space-between;font-size:8.5pt;">
+            <span style="font-weight:700;color:#94a3b8;text-transform:uppercase;letter-spacing:.07em;">VAT TRN</span>
+            <span id="out-trn" style="font-weight:700;color:var(--ink);"></span>
+          </div>
+          <div style="display:flex;justify-content:space-between;font-size:8.5pt;">
+            <span style="font-weight:700;color:#94a3b8;text-transform:uppercase;letter-spacing:.07em;">Representative</span>
+            <span id="out-sales" style="font-weight:700;color:var(--ink);"></span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── TABLE ──────────────────────────────────────── -->
+    <table id="doc-table">
+      <thead>
+        <tr>
+          <th class="left" style="width:24pt;padding-left:0;">#</th>
+          <th class="left" style="padding-left:6pt;">Description of Goods / Services</th>
+          <th class="center" style="width:48pt;">Qty</th>
+          <th class="right" style="width:48pt;">Rate</th>
+          <th class="right" style="width:58pt;padding-right:0;">Total (AED)</th>
+        </tr>
+      </thead>
+      <tbody id="out-rows"></tbody>
+    </table>
+
+    <!-- ── FOOTER ─────────────────────────────────────── -->
+    <div id="doc-footer">
+      <div style="display:flex;justify-content:space-between;gap:14mm;">
+        <div style="width:58%;">
+          <div style="font-size:7.5pt;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:#94a3b8;margin-bottom:6pt;display:flex;align-items:center;gap:4pt;">
+            <svg width="9" height="9" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+            Terms &amp; Conditions
+          </div>
+          <div id="out-terms" class="terms-text"></div>
+          <div style="display:flex;gap:16mm;margin-top:8mm;">
+            <div class="sig-block"><div id="out-s1n" class="sig-name"></div><div class="sig-line"></div><div id="out-s1t" class="sig-title"></div></div>
+            <div class="sig-block"><div id="out-s2n" class="sig-name"></div><div class="sig-line"></div><div id="out-s2t" class="sig-title"></div></div>
+          </div>
+        </div>
+        <div style="width:38%;display:flex;flex-direction:column;gap:4pt;">
+          <div style="display:flex;justify-content:space-between;padding:4pt 6pt;font-size:8.5pt;">
+            <span style="font-weight:700;color:#94a3b8;text-transform:uppercase;letter-spacing:.06em;">Gross Amount</span>
+            <span id="out-sub" style="font-weight:700;color:var(--ink);">0.00</span>
+          </div>
+          <div style="display:flex;justify-content:space-between;padding:4pt 6pt;font-size:8.5pt;border-bottom:1px solid #f1f5f9;padding-bottom:8pt;margin-bottom:2pt;">
+            <span style="font-weight:700;color:#94a3b8;text-transform:uppercase;letter-spacing:.06em;">VAT (5%)</span>
+            <span id="out-vat" style="font-weight:700;color:var(--ink);">0.00</span>
+          </div>
+          <div class="total-bubble force-print" style="-webkit-print-color-adjust:exact;print-color-adjust:exact;padding:8pt 12pt;">
+            <div>
+              <div style="font-size:6.5pt;font-weight:800;letter-spacing:.18em;text-transform:uppercase;color:rgba(255,255,255,.65);margin-bottom:2pt;">Total Due</div>
+              <div style="font-size:8pt;font-weight:600;opacity:.8;font-style:italic;">AED</div>
+            </div>
+            <div id="out-total" style="font-size:18pt;font-weight:800;letter-spacing:-.03em;">0.00</div>
+          </div>
+          <div id="out-words"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Brand footer — screen only -->
+    <div class="no-print" style="margin-top:20pt;text-align:center;border-top:1px solid #f1f5f9;padding-top:10pt;">
+      <p style="font-size:7pt;color:#cbd5e1;font-weight:700;letter-spacing:.15em;text-transform:uppercase;">Generated via Professional Quotation Workflow</p>
+    </div>
+
+  </div>
+  </main>
+</div>
+
+<script>
+/* ─────────────────────────────────────────────────────────────────
+   1. Profile Management & White Label Core
+───────────────────────────────────────────────────────────────── */
+const DEFAULT_JAREENA_SVG = `<svg id="Layer_1" data-name="Layer 1" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800" style="max-width:100%;height:100%;display:block;margin:auto;"><defs><style>.jpp-cls-1{fill:#10141e;}.jpp-cls-2{fill:#0079c1;}.jpp-cls-3{fill:#e10786;}.jpp-cls-4{fill:#f8e100;}</style></defs><path class="jpp-cls-2" d="M73.96,592.12c-.43-8.02-1.04-16.33-1.89-24.97,7.61,2.48,13.6,4.15,17.99,5.06,4.37.89,8.57,1.35,12.62,1.35,3.29,0,6.47-.47,9.55-1.37,2.71-.76,5.14-1.79,7.23-3.05,1.54-1.04,2.81-2.21,3.88-3.44,1.54-1.83,2.78-3.92,3.77-6.31.97-2.52,1.74-5.92,2.31-10.27.76-5.74,1.42-15.27,1.97-28.55.42-10.43.78-22.1,1.12-35.03.29-10.86.42-22.28.42-34.33,8.33.15,13.69.23,16.07.23,2.79,0,8.42-.08,16.8-.23l-2.83,45.02c-.55,10.82-1.16,25.7-1.77,44.6-.43,12.94-1.12,21.78-2.11,26.54-.7,3.62-1.78,6.84-3.25,9.65-1.34,2.52-2.96,4.77-4.92,6.71-2.3,2.23-5.11,4.24-8.38,6-4.27,2.29-8.83,4.01-13.65,5.13-5.38,1.35-11.22,1.99-17.5,1.99-10.72,0-23.2-1.57-37.45-4.71"/><path class="jpp-cls-2" d="M191.49,484.43c.76-4.02,1.25-6.81,1.45-8.43.2-1.61.55-4.03,1.04-7.32,7.55-1.79,14.24-3.02,20.02-3.76,5.78-.71,11.37-1.09,16.75-1.09,6.15,0,11.74.71,16.86,2.13,5.13,1.42,9.13,3.69,12,6.8,2.9,3.11,4.34,7.58,4.34,13.43,0,3.17-.44,11.25-1.33,24.21-.88,12.98-1.4,26.39-1.58,40.26-4.21-.12-8.11-.18-11.67-.18s-7.37.06-11.93.18c.73-6.74,1.32-14.53,1.77-23.37l1.09-20.75c-2.11,1.39-3.73,2.35-4.84,2.91-1.11.56-2.36,1.07-3.75,1.54-1.39.48-3.84,1.21-7.34,2.17-3.5.97-6.32,1.83-8.43,2.53-2.12.73-4.03,1.54-5.72,2.47-1.72.92-3.14,1.95-4.31,3.08-1.16,1.15-2.02,2.34-2.54,3.6-.53,1.24-.8,2.58-.8,4.03,0,2.34.68,4.36,2.04,6.04,1.37,1.7,3.07,2.89,5.12,3.55,2.06.66,4.48,1.01,7.27,1.01,1.77,0,3.65-.14,5.63-.43,1.97-.27,4.63-.96,7.97-2.1-1.18,3.17-2.53,7.91-4.09,14.18-3.95.68-7.09,1.09-9.42,1.27-2.34.15-4.51.24-6.52.24-7,0-12.76-.96-17.24-2.84-4.52-1.89-7.84-4.89-9.98-9-2.14-4.12-3.2-8.26-3.2-12.43,0-2.38.41-4.76,1.25-7.08.83-2.34,2.04-4.49,3.67-6.42,1.6-1.95,3.7-3.83,6.24-5.64,2.56-1.81,6.26-3.55,11.11-5.24,4.84-1.7,11.23-3.41,19.19-5.14,2.11-.44,4.31-1,6.59-1.61,2.28-.65,4.12-1.27,5.49-1.89,1.34-.61,2.54-1.39,3.54-2.37,1-.98,1.73-1.98,2.2-3.04.48-1.06.71-2.16.71-3.28,0-2.14-.71-3.99-2.12-5.5-1.42-1.48-3.25-2.53-5.52-3.11-2.26-.59-4.75-.88-7.46-.88-10.15,0-21.31,2.42-33.55,7.25"/><path class="jpp-cls-2" d="M281.81,550.64l2.4-39.6.68-23.02c.11-4.73.17-9.47.17-14.25,0-.84-.06-3.47-.17-7.93,5.17.12,8.97.16,11.42.16,2.85,0,6.59-.04,11.26-.16l-.41,11.75c2.11-3.01,3.91-5.23,5.42-6.71,1.5-1.47,3.18-2.73,5.05-3.79,1.86-1.04,3.93-1.87,6.21-2.41,2.28-.56,4.62-.85,7-.85,2.23,0,4.51.28,6.85.85,0,5.16.23,11.72.75,19.66-3.3-.88-6.27-1.33-8.93-1.33-3.22,0-6.07.48-8.54,1.45-2.49.98-4.71,2.46-6.68,4.42-1.97,1.98-3.58,4.4-4.87,7.3-1.05,2.34-1.83,5.38-2.33,9.09-.43,2.9-.81,7.84-1.11,14.85-.28,7.01-.45,13.88-.45,20.68,0,2.61.08,5.89.26,9.83-4.23-.1-8.1-.16-11.61-.16s-7.57.06-12.35.16"/><path class="jpp-cls-2" d="M423.92,531.71c-.73,3.28-1.76,9.17-3.09,17.69-6.01,1.27-11.06,2.12-15.17,2.57-4.14.46-8.29.68-12.43.68-7.3,0-13.83-.74-19.58-2.17-5.76-1.44-10.8-4.1-15.13-7.97-4.32-3.84-7.53-8.58-9.59-14.2-2.06-5.61-3.08-11.5-3.08-17.66,0-6.83,1.19-13.46,3.59-19.88,2.38-6.4,5.74-11.64,10.04-15.74,4.3-4.08,9.21-6.96,14.73-8.67,5.48-1.68,11.26-2.54,17.26-2.54,5.68,0,11.06.71,16.16,2.13,5.12,1.4,9.43,3.74,12.89,6.93,3.46,3.23,6.14,7.1,7.99,11.63,1.88,4.53,2.79,9.54,2.79,15.1,0,2.6-.28,5.3-.84,8.07l-61.12.09c-.11,2.06-.16,3.69-.16,4.91,0,3.74.64,7.16,1.91,10.28,1.29,3.11,3.15,5.74,5.58,7.91,2.45,2.16,5.38,3.76,8.78,4.79,3.38,1.04,6.72,1.54,10.01,1.54,3.83,0,7.97-.43,12.47-1.24,4.46-.83,9.78-2.27,15.96-4.26M370.05,498.03l39.01.08c0-2.66-.07-4.62-.25-5.89-.16-1.28-.53-2.73-1.14-4.37-.56-1.63-1.35-3.06-2.37-4.31-.99-1.24-2.15-2.27-3.49-3.12-1.34-.83-2.89-1.47-4.63-1.9-1.75-.45-3.63-.67-5.64-.67-2.32,0-4.58.35-6.77,1.07-2.2.71-4.21,1.77-6.06,3.16-1.84,1.38-3.31,2.94-4.45,4.65-1.14,1.72-1.99,3.36-2.55,4.93-.56,1.59-1.11,3.69-1.65,6.36"/><path class="jpp-cls-2" d="M519.66,531.71c-.73,3.28-1.75,9.17-3.08,17.69-6,1.27-11.06,2.12-15.17,2.57-4.13.46-8.25.68-12.43.68-7.28,0-13.82-.74-19.55-2.17-5.76-1.44-10.81-4.1-15.15-7.97-4.33-3.84-7.54-8.58-9.58-14.2-2.07-5.61-3.1-11.5-3.1-17.66,0-6.83,1.21-13.46,3.59-19.88,2.38-6.4,5.74-11.64,10.06-15.74,4.3-4.08,9.2-6.96,14.7-8.67,5.52-1.68,11.26-2.54,17.27-2.54,5.68,0,11.05.71,16.18,2.13,5.12,1.4,9.4,3.74,12.89,6.93,3.47,3.23,6.16,7.1,8,11.63,1.85,4.53,2.81,9.54,2.81,15.1,0,2.6-.31,5.3-.85,8.07l-61.14.09c-.12,2.06-.15,3.69-.15,4.91,0,3.74.62,7.16,1.91,10.28,1.27,3.11,3.12,5.74,5.58,7.91,2.46,2.16,5.35,3.76,8.75,4.79,3.41,1.04,6.73,1.54,10.02,1.54,3.84,0,7.98-.43,12.46-1.24,4.49-.83,9.8-2.27,15.97-4.26M465.79,498.03l39.05.08c0-2.66-.1-4.62-.27-5.89-.17-1.28-.54-2.73-1.13-4.37-.57-1.63-1.37-3.06-2.38-4.31-.99-1.24-2.16-2.27-3.5-3.12-1.34-.83-2.89-1.47-4.64-1.9-1.74-.45-3.61-.67-5.63-.67-2.34,0-4.59.35-6.79,1.07-2.19.71-4.21,1.77-6.05,3.16-1.83,1.38-3.3,2.94-4.46,4.65-1.12,1.72-1.98,3.36-2.54,4.93-.55,1.59-1.12,3.69-1.67,6.36"/><path class="jpp-cls-2" d="M539.1,550.64c1.26-12.61,2.33-26.78,3.2-42.53.85-15.71,1.33-29.81,1.44-42.26,5.11.12,9.22.16,12.28.16,3.6,0,7.45-.04,11.5-.16l-.93,14.15c1.75-2.43,3.24-4.38,4.57-5.81,1.29-1.44,2.97-2.86,5-4.26,2.01-1.39,4.21-2.49,6.5-3.32,2.3-.84,4.9-1.51,7.77-2.01,2.85-.5,5.84-.76,8.97-.76,4.93,0,9.68.64,14.19,1.89,4.57,1.24,8.22,3.24,10.99,5.95,2.79,2.72,4.62,5.71,5.51,8.91.89,3.23,1.33,6.65,1.33,10.27,0,1.51-.07,3.9-.25,7.16l-1.73,36.45c-.21,5.06-.34,10.45-.4,16.18-4.4-.1-8.17-.16-11.3-.16-4.21,0-8.48.06-12.74.16.43-4.83.99-13.27,1.67-25.3.67-12.06,1.01-19.98,1.01-23.9,0-4.4-.69-7.91-2.08-10.59-1.4-2.67-3.55-4.68-6.45-6.09-2.93-1.37-6.07-2.1-9.47-2.1s-6.45.66-9.33,1.93c-2.89,1.29-5.4,3.14-7.52,5.57-2.19,2.51-3.93,5.59-5.15,9.26-1.28,3.91-2.23,10.32-2.84,19.28-.56,7.96-1.01,18.6-1.33,31.93-4.29-.1-8.17-.16-11.62-.16s-7.76.06-12.77.16"/><path class="jpp-cls-2" d="M655.44,484.43c.77-4.02,1.27-6.81,1.47-8.43.19-1.61.55-4.03,1.02-7.32,7.57-1.79,14.26-3.02,20.03-3.76,5.79-.71,11.39-1.09,16.77-1.09,6.11,0,11.72.71,16.85,2.13,5.11,1.42,9.13,3.69,12.02,6.8,2.88,3.11,4.33,7.58,4.33,13.43,0,3.17-.45,11.25-1.35,24.21-.86,12.98-1.4,26.39-1.57,40.26-4.21-.12-8.1-.18-11.68-.18-3.39,0-7.36.06-11.92.18.72-6.74,1.32-14.53,1.77-23.37l1.1-20.75c-2.12,1.39-3.72,2.35-4.84,2.91-1.12.56-2.37,1.07-3.75,1.54-1.4.48-3.84,1.21-7.36,2.17-3.49.97-6.32,1.83-8.43,2.53-2.11.73-4.03,1.54-5.72,2.47-1.69.92-3.12,1.95-4.31,3.08-1.16,1.15-2,2.34-2.53,3.6-.54,1.24-.79,2.58-.79,4.03,0,2.34.67,4.36,2.03,6.04,1.37,1.7,3.07,2.89,5.13,3.55,2.05.66,4.47,1.01,7.26,1.01,1.76,0,3.65-.14,5.63-.43,1.94-.27,4.62-.96,7.96-2.1-1.17,3.17-2.53,7.91-4.08,14.18-3.96.68-7.11,1.09-9.45,1.27-2.31.15-4.49.24-6.49.24-7.01,0-12.75-.96-17.27-2.84-4.51-1.89-7.83-4.89-9.97-9-2.13-4.12-3.2-8.26-3.2-12.43,0-2.38.42-4.76,1.26-7.08.83-2.34,2.04-4.49,3.66-6.42,1.61-1.95,3.7-3.83,6.26-5.64,2.56-1.81,6.26-3.55,11.09-5.24,4.84-1.7,11.24-3.41,19.2-5.14,2.11-.44,4.32-1,6.6-1.61,2.28-.65,4.1-1.27,5.46-1.89,1.35-.61,2.55-1.39,3.55-2.37.99-.98,1.73-1.98,2.2-3.04.47-1.06.72-2.16.72-3.28,0-2.14-.72-3.99-2.15-5.5-1.42-1.48-3.24-2.53-5.49-3.11-2.27-.59-4.74-.88-7.49-.88-10.11,0-21.28,2.42-33.54,7.25"/><path class="jpp-cls-1" d="M409.86,269.69l23.49-25.02s11.11,52.07,68.43,40.04c0,0-18.34,20.84-45.14,16.68-32.4-5.02-46.78-31.7-46.78-31.7"/><path class="jpp-cls-4" d="M388.87,262.15l-75.77,51.7,11.58,8.33,37.33-25.14s26.69,30.25,64.79,25.59c32.38-3.98,46.67-14.53,46.67-14.53,0,0-53.27,4.24-84.6-45.95"/><path class="jpp-cls-3" d="M355.7,311.25l-85.88,57.52,31.44,19.81,60.23-43.74s70.31,17.11,117.35-30.47c0,0-80.32,43.92-123.14-3.12"/><path class="jpp-cls-2" d="M357.94,358.94l-77.86,59.27s77.56,21.36,148.92-26.75c71.34-48.1,95.36-130.98,96.75-136.51,0,0-26.24,47.88-39.43,61.02-13.21,13.14-44.99,54.3-128.37,42.97"/><path class="jpp-cls-2" d="M168.3,596.83l.37-4.92.52-10.91.25-7.91c.01-.72.02-1.45.02-2.19,0-.53,0-1.35-.02-2.43,1.77.03,3.21.04,4.32.04.88,0,2.12-.02,3.7-.06,1.58-.04,2.83-.07,3.76-.07,1.92,0,3.31.14,4.22.42.95.3,1.79.78,2.51,1.43.72.65,1.27,1.44,1.64,2.35.42,1.02.63,2.12.63,3.3,0,1.78-.45,3.41-1.34,4.87-.89,1.46-2.13,2.55-3.7,3.27-1.58.72-3.33,1.08-5.26,1.08-.94,0-1.94-.1-3.01-.3-.31-1.44-.65-2.79-1.04-4.05.86.18,1.7.27,2.54.27,1.15,0,2.14-.17,2.99-.52.84-.34,1.51-.91,2.01-1.69.5-.78.74-1.67.74-2.65,0-.58-.1-1.12-.31-1.6-.21-.48-.51-.87-.9-1.16-.4-.29-.83-.49-1.31-.59-.48-.1-1.16-.16-2.04-.16-.77,0-1.56.02-2.34.04-.79.03-1.48.04-2.09.04-.16,2.71-.29,5.31-.37,7.79l-.25,7.93c-.08,2.82-.12,4.87-.12,6.19,0,.49,0,1.22.02,2.16l-3.01-.04c-.39,0-1.43.01-3.12.04"/><path class="jpp-cls-2" d="M201.6,596.83c.42-4.12.73-8.87.94-14.23.21-5.36.31-10.06.31-14.12,1.66.03,3.05.04,4.17.04,1.21,0,2.38-.02,3.54-.06,1.16-.04,2.38-.07,3.66-.07,1.61,0,3.04.09,4.31.28,1.26.18,2.39.59,3.37,1.24.98.65,1.72,1.44,2.2,2.37.48.93.71,2.01.71,3.24,0,.77-.09,1.51-.27,2.21-.18.7-.45,1.36-.8,1.98-.35.61-.77,1.16-1.26,1.62-.48.47-.96.84-1.44,1.11-.48.27-1.02.5-1.63.69-.61.2-1.43.43-2.45.7l1.41,2.74c.46.87,1.32,2.43,2.6,4.69l2.1,3.67c.11.2.44.82,1,1.89-1.69-.03-2.81-.04-3.35-.04-.66,0-1.84.01-3.51.04l-2.3-5.53c-.4-.84-.89-1.84-1.45-2.99l-2.51-5.05c-.25-.47-.6-1.18-1.04-2.11.93.16,1.78.25,2.54.25,1.19,0,2.28-.2,3.26-.58.98-.39,1.74-.99,2.27-1.79.53-.81.79-1.7.79-2.65,0-.58-.12-1.12-.35-1.62-.22-.5-.61-.92-1.15-1.27-.54-.35-1.18-.56-1.93-.66-.75-.1-1.5-.15-2.24-.15-.41,0-.98.01-1.7.03-.73.01-1.61.02-2.66.02l-.37,8.54-.39,15.58-3.22-.04c-.52,0-1.56.01-3.14.04"/><path class="jpp-cls-2" d="M236.86,596.83c.33-4.76.6-9.65.81-14.65.2-5,.31-8.83.31-11.47l-.02-2.22,3.48.04c.2,0,1.25-.02,3.18-.04-.57,7.28-.92,16.73-1.08,28.35l-3.06-.04c-.51,0-1.72.01-3.61.04"/><path class="jpp-cls-2" d="M257.65,596.83c.27-2.48.47-5.26.6-8.35l.48-10.17c.17-3.68.25-6.96.25-9.82,1.61.03,2.97.04,4.09.04.83,0,2.04-.02,3.63-.04,1.57,2.73,3.73,6.29,6.48,10.68,2.76,4.39,4.98,8.02,6.68,10.9l.76-19.27c.01-.46.02-1.23.02-2.31,1.3.03,2.29.04,2.95.04.27,0,1.24-.02,2.91-.04l-.52,7.63-.64,13.04-.24,7.69c-1.44-.03-2.67-.04-3.68-.04-.81,0-2.11.01-3.91.04-.7-1.23-1.22-2.15-1.58-2.74-.57-.91-1.78-2.8-3.63-5.65-1.22-1.88-2.74-4.29-4.57-7.23-1.34-2.16-2.49-4.04-3.45-5.65-.11,2.24-.28,6.4-.52,12.48-.09,2.48-.17,5.41-.22,8.78-1.31-.03-2.25-.04-2.83-.04-.45,0-1.47.01-3.06.04"/><path class="jpp-cls-2" d="M305.49,596.83l.46-6.06.45-9.04.29-8.89h-1.45l-1.35.02-1.29.03-4.79.14c.11-2,.18-3.51.19-4.55,3.98.03,8.16.04,12.51.04l7.46-.02,3.98-.02c-.14,1.97-.21,3.49-.21,4.55-2.5-.12-4.91-.19-7.2-.19h-1.59l-.25,3.79-.6,14.6-.04,2.45c-.02,1.01-.02,2.06-.02,3.15l-3.16-.04c-.35,0-1.47.01-3.39.04"/><path class="jpp-cls-2" d="M332.34,596.83c.33-4.76.6-9.65.81-14.65.21-5,.31-8.83.31-11.47l-.02-2.22,3.47.04c.2,0,1.25-.02,3.18-.04-.57,7.28-.92,16.73-1.08,28.35l-3.06-.04c-.51,0-1.71.01-3.61.04"/><path class="jpp-cls-2" d="M353.13,596.83c.27-2.48.47-5.26.6-8.35l.48-10.17c.17-3.68.25-6.96.25-9.82,1.61.03,2.97.04,4.09.04.83,0,2.04-.02,3.63-.04,1.57,2.73,3.73,6.29,6.48,10.68,2.76,4.39,4.98,8.02,6.68,10.9l.76-19.27c.01-.46.02-1.23.02-2.31,1.3.03,2.29.04,2.95.04.27,0,1.24-.02,2.91-.04l-.52,7.63-.64,13.04-.24,7.69c-1.44-.03-2.67-.04-3.68-.04-.81,0-2.11.01-3.91.04-.7-1.23-1.22-2.15-1.58-2.74-.57-.91-1.78-2.8-3.63-5.65-1.22-1.88-2.74-4.29-4.57-7.23-1.34-2.16-2.49-4.04-3.45-5.65-.11,2.24-.28,6.4-.51,12.48-.1,2.48-.18,5.41-.23,8.78-1.31-.03-2.25-.04-2.83-.04-.45,0-1.47.01-3.06.04"/><path class="jpp-cls-2" d="M411.28,580.63c1.91.03,3.74.04,5.48.04,2.28,0,4.2-.02,5.72-.04-.36,4.64-.63,9.79-.77,15.45-2.3.46-4.38.78-6.24.97-1.85.19-3.43.28-4.73.28-2.43,0-4.69-.26-6.78-.77-2.08-.51-3.85-1.34-5.28-2.49-1.44-1.15-2.53-2.66-3.3-4.54-.75-1.88-1.13-3.86-1.13-5.95,0-1.79.28-3.51.84-5.18.56-1.66,1.39-3.18,2.49-4.57,1.1-1.38,2.43-2.54,3.99-3.46,1.56-.92,3.21-1.55,4.97-1.89,1.75-.34,3.6-.51,5.55-.51,2.69,0,5.77.36,9.27,1.08,0,1.57.09,3.22.23,4.95-3.27-1.09-6.23-1.64-8.87-1.64-1.71,0-3.31.24-4.83.73-1.52.48-2.83,1.23-3.93,2.25-1.1,1.02-1.94,2.28-2.51,3.78-.57,1.5-.86,3.06-.86,4.67,0,1.78.33,3.38.98,4.79.66,1.4,1.76,2.49,3.31,3.27,1.55.77,3.33,1.16,5.34,1.16.73,0,1.59-.06,2.59-.2.99-.13,2.04-.36,3.11-.67l.35-7.29-1.65-.02c-.93,0-2.11.02-3.53.07.12-1.85.18-3.28.18-4.26"/><path class="jpp-cls-2" d="M454.71,596.83l.37-4.92.52-10.91.25-7.91c.02-.72.02-1.45.02-2.19,0-.53,0-1.35-.02-2.43,1.77.03,3.21.04,4.32.04.88,0,2.11-.02,3.7-.06,1.57-.04,2.83-.07,3.76-.07,1.91,0,3.32.14,4.21.42.96.3,1.79.78,2.51,1.43.72.65,1.27,1.44,1.64,2.35.42,1.02.63,2.12.63,3.3,0,1.78-.45,3.41-1.35,4.87-.89,1.46-2.12,2.55-3.71,3.27-1.57.72-3.33,1.08-5.25,1.08-.95,0-1.95-.1-3.01-.3-.3-1.44-.65-2.79-1.04-4.05.86.18,1.7.27,2.55.27,1.15,0,2.14-.17,2.99-.52.84-.34,1.51-.91,2-1.69.5-.78.75-1.67.75-2.65,0-.58-.1-1.12-.31-1.6s-.51-.87-.9-1.16-.83-.49-1.3-.59c-.48-.1-1.16-.16-2.04-.16-.77,0-1.56.02-2.35.04-.78.03-1.48.04-2.09.04-.16,2.71-.28,5.31-.36,7.79l-.25,7.93c-.08,2.82-.12,4.87-.12,6.19,0,.49,0,1.22.02,2.16l-3.01-.04c-.39,0-1.43.01-3.11.04"/><path class="jpp-cls-2" d="M488.01,596.83c.42-4.12.73-8.87.94-14.23.21-5.36.32-10.06.32-14.12,1.66.03,3.05.04,4.17.04,1.2,0,2.39-.02,3.54-.06,1.16-.04,2.38-.07,3.66-.07,1.61,0,3.05.09,4.31.28,1.27.18,2.39.59,3.37,1.24.98.65,1.72,1.44,2.19,2.37.47.93.72,2.01.72,3.24,0,.77-.09,1.51-.27,2.21-.18.7-.45,1.36-.8,1.98-.35.61-.77,1.16-1.26,1.62-.48.47-.96.84-1.44,1.11-.48.27-1.03.5-1.63.69-.61.2-1.43.43-2.46.7l1.41,2.74c.46.87,1.33,2.43,2.6,4.69l2.09,3.67c.11.2.45.82,1,1.89-1.69-.03-2.81-.04-3.36-.04-.66,0-1.84.01-3.51.04l-2.3-5.53c-.4-.84-.88-1.84-1.46-2.99l-2.5-5.05c-.25-.47-.6-1.18-1.04-2.11.93.16,1.78.25,2.53.25,1.19,0,2.28-.2,3.27-.58.98-.39,1.74-.99,2.27-1.79.53-.81.79-1.7.79-2.65,0-.58-.12-1.12-.35-1.62-.23-.5-.61-.92-1.16-1.27-.54-.35-1.18-.56-1.93-.66-.75-.1-1.49-.15-2.24-.15-.42,0-.98.01-1.7.03-.73.01-1.61.02-2.66.02l-.37,8.54-.39,15.58-3.22-.04c-.52,0-1.57.01-3.14.04"/><path class="jpp-cls-2" d="M523.2,596.83l.6-7.96.44-9.2.26-8.37v-2.82c3.42.03,6.99.04,10.7.04l3.99-.02,6.01-.02-.25,4.49-1.98-.11c-.55-.02-1.29-.05-2.25-.06-.96-.02-1.93-.02-2.92-.02-2.17,0-3.56,0-4.19.01-.63,0-1.58.03-2.86.07l-.34,7.37c1.9.04,3.81.07,5.74.07,1.33,0,3.58-.04,6.74-.13-.12,1.26-.21,2.77-.29,4.52-3.7-.04-5.82-.06-6.35-.06-1.64,0-3.67.04-6.11.13l-.34,7.77,2.28.02c.66,0,2.18-.01,4.57-.04l4.51-.08,3.01-.15c-.14,1.61-.24,3.12-.29,4.55-3.6-.03-6.85-.04-9.74-.04l-6.84.02-4.11.02Z"/><path class="jpp-cls-2" d="M556.81,596.23c-.11-2.1-.25-3.82-.44-5.15,2.71,1.24,5.18,1.85,7.39,1.85.89,0,1.72-.13,2.49-.41.77-.27,1.34-.65,1.7-1.15.36-.49.56-1.04.56-1.65,0-.47-.09-.89-.26-1.27-.27-.51-.71-1.04-1.33-1.6-.79-.76-2.2-2.01-4.23-3.76-.97-.85-1.64-1.45-2.01-1.81-.83-.79-1.47-1.5-1.9-2.13-.45-.63-.76-1.26-.96-1.88-.2-.62-.29-1.29-.29-1.99,0-1.3.36-2.52,1.08-3.66.73-1.14,1.82-2.04,3.27-2.68,1.45-.64,3.27-.97,5.47-.97,1.98,0,4.21.25,6.69.73.06,1.44.2,3.09.41,4.94-2.16-.83-4.14-1.24-5.97-1.24-1.35,0-2.46.31-3.32.92-.87.62-1.29,1.33-1.29,2.15,0,.22.03.46.08.7.06.24.15.48.27.7.12.23.34.53.65.89.31.37.76.79,1.36,1.29.59.49,1.1.89,1.52,1.19l2.57,2.33c.65.54,1.23,1.07,1.74,1.58.51.51.95,1,1.32,1.47.36.48.65.92.86,1.35.21.43.36.87.46,1.32.11.45.16.92.16,1.42,0,1.17-.28,2.26-.81,3.3-.55,1.03-1.32,1.88-2.33,2.54-1.01.67-2.12,1.13-3.32,1.39-1.2.25-2.48.38-3.82.38-.88,0-1.92-.07-3.1-.23-1.17-.15-2.72-.44-4.65-.87"/><path class="jpp-cls-2" d="M586.96,596.23c-.12-2.1-.26-3.82-.44-5.15,2.71,1.24,5.18,1.85,7.39,1.85.88,0,1.71-.13,2.49-.41.76-.27,1.33-.65,1.7-1.15.36-.49.55-1.04.55-1.65,0-.47-.09-.89-.26-1.27-.26-.51-.7-1.04-1.32-1.6-.79-.76-2.2-2.01-4.24-3.76-.97-.85-1.64-1.45-2-1.81-.83-.79-1.47-1.5-1.91-2.13-.45-.63-.76-1.26-.96-1.88s-.29-1.29-.29-1.99c0-1.3.36-2.52,1.09-3.66.73-1.14,1.81-2.04,3.26-2.68,1.45-.64,3.28-.97,5.47-.97,1.98,0,4.21.25,6.69.73.07,1.44.21,3.09.42,4.94-2.16-.83-4.15-1.24-5.97-1.24-1.36,0-2.47.31-3.33.92-.87.62-1.29,1.33-1.29,2.15,0,.22.03.46.09.7.06.24.15.48.27.7.12.23.34.53.64.89.31.37.76.79,1.36,1.29.6.49,1.1.89,1.53,1.19l2.56,2.33c.66.54,1.23,1.07,1.75,1.58.51.51.95,1,1.31,1.47.36.48.66.92.86,1.35.2.43.36.87.46,1.32.1.45.15.92.15,1.42,0,1.17-.27,2.26-.81,3.3-.54,1.03-1.31,1.88-2.32,2.54-1.02.67-2.12,1.13-3.34,1.39-1.2.25-2.47.38-3.81.38-.89,0-1.92-.07-3.1-.23-1.18-.15-2.73-.44-4.65-.87"/><path class="jpp-cls-2" d="M636.66,596.83c.41-4.17.74-8.81.98-13.93.25-5.12.39-9.92.44-14.43,1.41.03,2.59.04,3.53.04.64,0,1.66-.02,3.06-.04-.18,2.49-.35,5.33-.5,8.52l-.43,8.33c-.13,2.38-.22,4.75-.27,7.1l3.57.04c3.36,0,5.57,0,6.62-.03,1.05-.02,2.09-.06,3.11-.12-.12,1.36-.24,2.86-.33,4.51-3.64-.03-6.75-.04-9.35-.04l-6.55.02-3.9.02Z"/><path class="jpp-cls-2" d="M667.84,596.83c.41-4.17.75-8.81.99-13.93.25-5.12.39-9.92.44-14.43,1.41.03,2.59.04,3.53.04.64,0,1.66-.02,3.06-.04-.18,2.49-.36,5.33-.51,8.52l-.42,8.33c-.13,2.38-.22,4.75-.27,7.1l3.58.04c3.35,0,5.55,0,6.61-.03,1.06-.02,2.09-.06,3.12-.12-.13,1.36-.24,2.86-.34,4.51-3.64-.03-6.75-.04-9.34-.04l-6.55.02-3.9.02Z"/><path class="jpp-cls-2" d="M722.36,591.64c-.31,1.62-.56,3.27-.79,4.95-1.57.28-3.02.47-4.34.58-1.31.11-2.44.16-3.38.16-2.09,0-4.06-.29-5.95-.87-1.89-.58-3.6-1.5-5.11-2.76-1.52-1.25-2.62-2.77-3.3-4.56-.68-1.78-1.02-3.74-1.02-5.85,0-2.3.41-4.42,1.23-6.38.82-1.95,1.98-3.6,3.52-4.94,1.53-1.34,3.34-2.35,5.43-3,2.09-.66,4.27-.99,6.55-.99s4.7.26,7.36.77c.04,1.24.08,2.11.12,2.62l.15,2.22c-1.57-.41-2.87-.7-3.91-.85-1.04-.15-2.03-.23-2.97-.23-1.48,0-2.9.22-4.27.68-1.37.45-2.57,1.17-3.61,2.15-1.05.98-1.85,2.17-2.41,3.56-.56,1.39-.84,2.84-.84,4.35,0,1.8.35,3.41,1.04,4.84.69,1.42,1.8,2.59,3.33,3.47,1.53.89,3.42,1.33,5.68,1.33,2.09,0,4.6-.42,7.5-1.25"/><path class="jpp-cls-4" d="M501.78,202.67c-15.63,0-28.31,12.68-28.31,28.31v.02h28.31v-28.34Z"/><path class="jpp-cls-1" d="M530.09,231.01v-.02c0-15.64-12.67-28.31-28.31-28.31v28.34h28.31Z"/><path class="jpp-cls-3" d="M473.47,231.01c0,15.62,12.68,28.28,28.31,28.28v-28.28h-28.31Z"/><path class="jpp-cls-2" d="M501.78,231.01v28.28c15.63,0,28.29-12.66,28.31-28.28h-28.31Z"/></svg>`;
+
+const defaultProfile = {
+  id: 'profile_default',
+  name: 'Jareena Printing Press',
+  logo: '', // Empty means fallback to DEFAULT_JAREENA_SVG
+  enName: 'Jareena Printing Press LLC',
+  arName: 'مطبعة جرينه ذ.م.م',
+  poBox: 'P.O.Box 32260',
+  city: 'Sharjah - UAE',
+  tel: '06 565 9485',
+  mob: '050 569 9105',
+  email1: 'info@jareenaprintingpress.com',
+  email2: 'jareenaprintingpresss@gmail.com',
+  website: 'www.jareenaprintingpress.com'
+};
+
+let profiles = [];
+let activeProfileId = 'profile_default';
+let editingProfileId = null;
+
+function loadProfiles() {
+  try {
+    const saved = localStorage.getItem('wl_quotation_profiles');
+    if (saved) profiles = JSON.parse(saved);
+  } catch(e) { console.error('Error loading profiles', e); }
+  
+  if (!profiles || profiles.length === 0) profiles = [defaultProfile];
+  
+  const savedActive = localStorage.getItem('wl_quotation_active_id');
+  activeProfileId = savedActive && profiles.find(p => p.id === savedActive) ? savedActive : profiles[0].id;
+}
+
+function saveProfiles() {
+  localStorage.setItem('wl_quotation_profiles', JSON.stringify(profiles));
+  localStorage.setItem('wl_quotation_active_id', activeProfileId);
+}
+
+function getActiveProfile() {
+  return profiles.find(p => p.id === activeProfileId) || profiles[0];
+}
+
+function switchActiveProfile(id) {
+  activeProfileId = id;
+  saveProfiles();
+  syncProfileToHeader();
+}
+
+function syncProfileToHeader() {
+  const p = getActiveProfile();
+  // English Side
+  s('hdr-en-name', p.enName);
+  s('hdr-po', p.poBox);
+  s('hdr-city', p.city);
+  s('hdr-tel', p.tel);
+  s('hdr-mob', p.mob);
+  s('hdr-email1', p.email1);
+  s('hdr-email2', p.email2);
+  s('hdr-web', p.website);
+  // Arabic Side
+  s('hdr-ar-name', p.arName);
+  s('hdr-ar-po', p.poBox);
+  s('hdr-ar-city', p.city);
+  s('hdr-ar-tel', p.tel);
+  s('hdr-ar-mob', p.mob);
+  s('hdr-ar-email1', p.email1);
+  s('hdr-ar-email2', p.email2);
+  s('hdr-ar-web', p.website);
+  
+  // Logo
+  const logoWrap = document.getElementById('logo-wrap');
+  if (p.logo) {
+    logoWrap.innerHTML = `<img src="${p.logo}" style="max-width:100%; max-height:100%; object-fit:contain; display:block; margin:auto;" crossorigin="anonymous">`;
+  } else {
+    logoWrap.innerHTML = DEFAULT_JAREENA_SVG;
+  }
+}
+
+function updateSelectDropdown() {
+  const select = document.getElementById('main-profile-select');
+  select.innerHTML = '';
+  profiles.forEach(p => {
+    const opt = document.createElement('option');
+    opt.value = p.id; opt.textContent = p.name;
+    if (p.id === activeProfileId) opt.selected = true;
+    select.appendChild(opt);
+  });
+}
+
+/* ─── 2. Modal UI Logic ─────────────────────────────────────────── */
+function openModal() {
+  document.getElementById('modal-backdrop').classList.add('show');
+  renderModalProfileList();
+  if (profiles.length > 0) editProfile(activeProfileId);
+}
+function closeModal() {
+  document.getElementById('modal-backdrop').classList.remove('show');
+  updateSelectDropdown();
+  syncProfileToHeader();
+}
+
+function renderModalProfileList() {
+  const list = document.getElementById('modal-profile-list');
+  list.innerHTML = '';
+  profiles.forEach(p => {
+    const div = document.createElement('div');
+    div.className = `profile-item ${p.id === editingProfileId ? 'active' : ''}`;
+    div.innerHTML = `<div style="display:flex; justify-content:space-between;">
+      <span>${escHtml(p.name)}</span>
+      ${p.id === activeProfileId ? '<span style="color:#10b981;font-size:10px;">★ Active</span>' : ''}
+    </div>`;
+    div.onclick = () => editProfile(p.id);
+    list.appendChild(div);
+  });
+}
+
+function editProfile(id) {
+  editingProfileId = id;
+  const p = profiles.find(x => x.id === id);
+  if (!p) return;
+  
+  document.getElementById('modal-edit-form').style.display = 'block';
+  document.getElementById('edit-header-title').textContent = p.id === activeProfileId ? 'Edit Profile (Active)' : 'Edit Profile';
+  
+  document.getElementById('prof-name').value = p.name || '';
+  document.getElementById('prof-en-name').value = p.enName || '';
+  document.getElementById('prof-ar-name').value = p.arName || '';
+  document.getElementById('prof-po').value = p.poBox || '';
+  document.getElementById('prof-city').value = p.city || '';
+  document.getElementById('prof-tel').value = p.tel || '';
+  document.getElementById('prof-mob').value = p.mob || '';
+  document.getElementById('prof-email1').value = p.email1 || '';
+  document.getElementById('prof-email2').value = p.email2 || '';
+  document.getElementById('prof-web').value = p.website || '';
+  
+  updateLogoPreview(p.logo);
+  renderModalProfileList();
+}
+
+function updateLogoPreview(base64) {
+  const box = document.getElementById('prof-logo-preview');
+  if (base64) box.innerHTML = `<img src="${base64}">`;
+  else box.innerHTML = DEFAULT_JAREENA_SVG;
+}
+
+function handleLogoUpload(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = (event) => {
+    const img = new Image();
+    img.onload = () => {
+      // Resize to prevent massive base64 strings breaking localStorage/PDF
+      const canvas = document.createElement('canvas');
+      const MAX_W = 600, MAX_H = 600;
+      let w = img.width, h = img.height;
+      if (w > MAX_W || h > MAX_H) {
+        const ratio = Math.min(MAX_W / w, MAX_H / h);
+        w *= ratio; h *= ratio;
+      }
+      canvas.width = w; canvas.height = h;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img, 0, 0, w, h);
+      const base64 = canvas.toDataURL('image/png');
+      updateLogoPreview(base64);
+    };
+    img.src = event.target.result;
+  };
+  reader.readAsDataURL(file);
+  e.target.value = ''; // reset input
+}
+
+function clearLogo() { updateLogoPreview(''); }
+
+function saveCurrentProfile() {
+  if (!editingProfileId) return;
+  const imgTag = document.getElementById('prof-logo-preview').querySelector('img');
+  const newLogo = imgTag ? imgTag.src : '';
+  
+  profiles = profiles.map(p => {
+    if (p.id === editingProfileId) {
+      return {
+        id: p.id,
+        name: document.getElementById('prof-name').value.trim() || 'Unnamed Profile',
+        logo: newLogo,
+        enName: document.getElementById('prof-en-name').value,
+        arName: document.getElementById('prof-ar-name').value,
+        poBox: document.getElementById('prof-po').value,
+        city: document.getElementById('prof-city').value,
+        tel: document.getElementById('prof-tel').value,
+        mob: document.getElementById('prof-mob').value,
+        email1: document.getElementById('prof-email1').value,
+        email2: document.getElementById('prof-email2').value,
+        website: document.getElementById('prof-web').value
+      };
+    }
+    return p;
+  });
+  saveProfiles();
+  renderModalProfileList();
+  toast('Profile saved');
+  // If we saved the active one, sync the live view
+  if (editingProfileId === activeProfileId) {
+    syncProfileToHeader();
+    updateSelectDropdown();
+  }
+}
+
+function createNewProfile() {
+  const newId = 'profile_' + Date.now();
+  const newP = { ...defaultProfile, id: newId, name: 'New Company Profile', logo: '' };
+  profiles.push(newP);
+  saveProfiles();
+  editProfile(newId);
+}
+
+function duplicateCurrentProfile() {
+  if (!editingProfileId) return;
+  const p = profiles.find(x => x.id === editingProfileId);
+  const newId = 'profile_' + Date.now();
+  const newP = { ...p, id: newId, name: p.name + ' (Copy)' };
+  profiles.push(newP);
+  saveProfiles();
+  editProfile(newId);
+}
+
+function deleteCurrentProfile() {
+  if (!editingProfileId) return;
+  if (profiles.length <= 1) {
+    alert("You cannot delete the last profile.");
+    return;
+  }
+  if (!confirm("Are you sure you want to delete this profile?")) return;
+  
+  profiles = profiles.filter(p => p.id !== editingProfileId);
+  if (activeProfileId === editingProfileId) {
+    activeProfileId = profiles[0].id;
+  }
+  saveProfiles();
+  editProfile(activeProfileId);
+}
+
+function exportProfiles() {
+  const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(profiles));
+  const dlAnchorElem = document.createElement('a');
+  dlAnchorElem.setAttribute("href", dataStr);
+  dlAnchorElem.setAttribute("download", "WL_Quotations_Profiles.json");
+  document.body.appendChild(dlAnchorElem);
+  dlAnchorElem.click();
+  dlAnchorElem.remove();
+}
+
+function importProfiles(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = function(evt) {
+    try {
+      const imported = JSON.parse(evt.target.result);
+      if (Array.isArray(imported) && imported.length > 0 && imported[0].id) {
+        profiles = imported;
+        activeProfileId = profiles[0].id;
+        saveProfiles();
+        editProfile(activeProfileId);
+        toast('Profiles imported successfully');
+      } else {
+        alert('Invalid profile JSON format.');
+      }
+    } catch(err) {
+      alert('Error reading JSON file.');
+    }
+  }
+  reader.readAsText(file);
+  e.target.value = '';
+}
+
+/* ─────────────────────────────────────────────────────────────────
+   3. Quotation Line Items & Generation State
+───────────────────────────────────────────────────────────────── */
+let items = [{ id: 1, no: '1.', desc: 'CERTIFICATE\nSize: A4\nMaterial: 300 gsm icegold\nPrinting: 4/0 color print\nFinishing: trim to size\n3 artwork x 5 set', qty: 15, unit: 'Pcs', rate: 10.00, amt: 150.00 }];
+
+const ONES = ['','One','Two','Three','Four','Five','Six','Seven','Eight','Nine','Ten','Eleven','Twelve','Thirteen','Fourteen','Fifteen','Sixteen','Seventeen','Eighteen','Nineteen'];
+const TENS = ['','','Twenty','Thirty','Forty','Fifty','Sixty','Seventy','Eighty','Ninety'];
+const SCALE = ['','Thousand','Million','Billion'];
+
+function group(n) {
+  let s = '';
+  if (n >= 100) { s += ONES[Math.floor(n/100)] + ' Hundred '; n %= 100; if (n) s += 'and '; }
+  if (n >= 20) { s += TENS[Math.floor(n/10)] + ' '; n %= 10; }
+  if (n > 0) s += ONES[n] + ' ';
+  return s;
+}
+function numWords(n) {
+  if (!n) return 'Zero';
+  let res = '', idx = 0;
+  while (n > 0) {
+    const g = n % 1000;
+    if (g) res = group(g) + (SCALE[idx] ? SCALE[idx] + ' ' : '') + res;
+    n = Math.floor(n / 1000); idx++;
+  }
+  return res.trim();
+}
+
+function fmtDate(v) {
+  if (!v) return '';
+  try {
+    const [y, m, d] = v.split('-').map(Number);
+    return new Date(y, m - 1, d).toLocaleDateString('en-GB', { day:'2-digit', month:'short', year:'numeric' });
+  } catch { return v; }
+}
+
+const FMT = { minimumFractionDigits: 2, maximumFractionDigits: 2 };
+const loc = n => Number(n).toLocaleString('en-US', FMT);
+const g = id => (document.getElementById(id)||{}).value || '';
+const s = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+
+/* ─── Company Autocomplete ───────────────────────────────────────── */
+const COMPANY_LIST = ['Al Falah Supermarket', 'Binladin Contracting Group', 'Chinese Palace Restaurant', 'Din Tai Fung Restaurant', 'Sobha Constructions Llc'];
+function initCompanyAutocomplete() {
+  const input = document.getElementById('in-name');
+  const dropdown = document.getElementById('company-dropdown');
+  if (!input || !dropdown) return;
+
+  input.addEventListener('input', () => {
+    const val = input.value.trim().toLowerCase();
+    if (!val) { dropdown.style.display = 'none'; return; }
+    const filtered = COMPANY_LIST.filter(c => c.toLowerCase().includes(val)).slice(0, 8);
+    if (!filtered.length) { dropdown.style.display = 'none'; return; }
+    dropdown.innerHTML = filtered.map(c => `<div class="company-option" onclick="selectCompany('${c.replace(/'/g, "\\'")}')">${c}</div>`).join('');
+    dropdown.style.display = 'block';
+  });
+  document.addEventListener('click', e => { if (e.target !== input && !dropdown.contains(e.target)) dropdown.style.display = 'none'; });
+}
+function selectCompany(company) { document.getElementById('in-name').value = company; document.getElementById('company-dropdown').style.display = 'none'; sync(); }
+
+/* ─── Main sync ──────────────────────────────────────────────── */
+function sync() {
+  s('out-name', g('in-name')); s('out-addr', g('in-addr')); s('out-attn', g('in-attn'));
+  s('out-qno', g('in-qno')); s('out-date', fmtDate(g('in-date')));
+  s('out-sales', g('in-sales')); s('out-trn', g('in-trn'));
+  s('out-terms', g('in-terms'));
+  s('out-s1n', g('in-s1n')); s('out-s1t', g('in-s1t'));
+  s('out-s2n', g('in-s2n')); s('out-s2t', g('in-s2t'));
+
+  const tbody = document.getElementById('out-rows');
+  tbody.innerHTML = '';
+  let sub = 0;
+  items.forEach((item, i) => {
+    const amt = parseFloat(item.amt) || 0; sub += amt;
+    const tr = document.createElement('tr');
+    tr.style.cssText = 'page-break-inside:avoid;break-inside:avoid;';
+    tr.innerHTML = `
+      <td style="font-weight:700;color:#94a3b8;font-size:8.5pt;padding-left:0;padding-right:4pt;">${item.no || (i+1)+'.'}</td>
+      <td style="padding-left:6pt;padding-right:6pt;">
+        <div style="font-size:9.5pt;line-height:1.6;color:#1e293b;">
+            ${(desc => {
+              const lines = desc.split('\n'); const heading = lines[0]; const body = lines.slice(1).join('\n');
+              return `<div style="font-weight:800;font-size:10pt;color:#0f172a;margin-bottom:3pt;letter-spacing:.01em;">${heading}</div>`
+                + (body.trim() ? `<div style="white-space:pre-wrap;font-weight:400;font-size:9pt;color:#475569;line-height:1.65;">${body}</div>` : '');
+            })(escHtml(item.desc))}
+          </div>
+      </td>
+      <td style="text-align:center;font-weight:700;font-size:9pt;color:#475569;">${item.qty} <span style="font-size:7pt;opacity:.5;text-transform:uppercase;">${escHtml(item.unit)}</span></td>
+      <td style="text-align:right;font-size:9pt;font-weight:500;color:#475569;">${loc(item.rate)}</td>
+      <td style="text-align:right;font-weight:800;font-size:10pt;color:var(--ink);padding-right:0;">${loc(amt)}</td>
+    `;
+    tbody.appendChild(tr);
+  });
+
+  const vat = +(sub * 0.05).toFixed(2);
+  const total = +(sub + vat).toFixed(2);
+  s('out-sub', loc(sub)); s('out-vat', loc(vat)); s('out-total', loc(total));
+
+  const whole = Math.floor(total);
+  const fils  = Math.round((total - whole) * 100);
+  let words = numWords(whole).toUpperCase() + ' DIRHAMS';
+  if (fils > 0) words += ' AND ' + numWords(fils).toUpperCase() + ' FILS';
+  words += ' ONLY.';
+  s('out-words', words);
+}
+
+function escHtml(t) { return (t||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function escAttr(t) { return (t||'').replace(/"/g,'&quot;'); }
+
+/* ─── Item editor render ─────────────────────────────────────── */
+function renderEditors() {
+  const wrap = document.getElementById('items-wrap');
+  wrap.innerHTML = '';
+  items.forEach(item => {
+    const d = document.createElement('div'); d.className = 'item-card';
+    d.innerHTML = `
+      <button class="item-remove" onclick="removeItem(${item.id})" title="Remove">✕</button>
+      <div style="display:flex;gap:8px;margin-bottom:8px;">
+        <div style="width:40px;flex-shrink:0;"><label>No.</label><input value="${escAttr(item.no)}" oninput="updateItem(${item.id},'no',this.value)" style="text-align:center;font-weight:800;padding:6px 4px;"></div>
+        <div style="flex:1;"><label style="font-size:12px;font-weight:800;color:#0f172a;letter-spacing:.03em;text-transform:none;">Description</label>
+        <textarea oninput="updateItem(${item.id},'desc',this.value)" style="min-height:140px;line-height:1.7;resize:vertical;font-size:12.5px;padding:10px 12px;">${escHtml(item.desc)}</textarea></div>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:6px;">
+        <div><label>Qty</label><input type="number" step="any" value="${item.qty}" oninput="updateItem(${item.id},'qty',this.value)" style="font-weight:700;"></div>
+        <div><label>Unit</label><input value="${escAttr(item.unit)}" oninput="updateItem(${item.id},'unit',this.value)"></div>
+        <div><label>Rate</label><input type="number" step="any" value="${item.rate}" oninput="updateItem(${item.id},'rate',this.value)" style="font-weight:700;"></div>
+        <div><label style="color:var(--blue);">Total</label><input id="a-${item.id}" type="number" step="any" value="${item.amt}" oninput="updateItem(${item.id},'amt',this.value,true)" style="background:#eff6ff;border-color:#bfdbfe;color:var(--blue);font-weight:800;"></div>
+      </div>
+    `;
+    wrap.appendChild(d);
+  });
+}
+
+function addItem() { items.push({ id: Date.now(), no: (items.length+1)+'.', desc: '', qty: 1, unit: 'Pcs', rate: 0, amt: 0 }); renderEditors(); sync(); }
+function removeItem(id) { items = items.filter(i => i.id !== id); renderEditors(); sync(); }
+function updateItem(id, field, val, manual = false) {
+  items = items.map(i => {
+    if (i.id !== id) return i;
+    const upd = { ...i, [field]: val };
+    if (!manual && (field === 'qty' || field === 'rate')) {
+      upd.amt = +((+upd.qty || 0) * (+upd.rate || 0)).toFixed(2);
+      const el = document.getElementById('a-'+id); if (el) el.value = upd.amt;
+    }
+    return upd;
+  });
+  sync();
+}
+
+let toastTimer;
+function toast(msg, sticky = false) {
+  const t = document.getElementById('toast'); const dot = document.getElementById('toast-dot');
+  document.getElementById('toast-msg').textContent = msg; dot.className = sticky ? 'pulse' : '';
+  t.classList.add('show'); clearTimeout(toastTimer);
+  if (!sticky) toastTimer = setTimeout(() => t.classList.remove('show'), 3000);
+}
+function hideToast() { document.getElementById('toast').classList.remove('show'); }
+
+/* ─── Print / PDF ─────────────────────────────── */
+function doPrint() {
+  const doc = document.getElementById('doc');
+  doc.style.transform = ''; doc.style.transformOrigin = ''; doc.style.marginBottom = '';
+  const A4_W = 210 * (96 / 25.4); const A4_H = 297 * (96 / 25.4);
+  const scale = Math.min(A4_W / doc.scrollWidth, A4_H / doc.scrollHeight, 1);
+  if (scale < 1) {
+    doc.style.transformOrigin = 'top left'; doc.style.transform = `scale(${scale})`;
+    doc.style.marginBottom = `-${doc.scrollHeight * (1 - scale)}px`;
+  }
+  window.scrollTo(0, 0);
+  requestAnimationFrame(() => {
+    setTimeout(() => {
+      window.print();
+      setTimeout(() => { doc.style.transform = ''; doc.style.transformOrigin = ''; doc.style.marginBottom = ''; }, 800);
+    }, 120);
+  });
+}
+
+async function downloadPDF() {
+  const btn = document.getElementById('pdf-btn'); btn.disabled = true;
+  toast('Generating PDF…', true);
+  try {
+    const qno = g('in-qno') || 'Draft';
+    const b64 = await buildPDFBase64();
+    const binary = atob(b64); const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    const blob = new Blob([bytes], { type: 'application/pdf' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a'); a.href = url; a.download = `Quotation_${qno}.pdf`;
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+    hideToast(); toast('PDF saved ✓');
+  } catch (err) {
+    console.error('PDF error:', err); toast('PDF failed — using print fallback'); doPrint();
+  } finally { btn.disabled = false; }
+}
+
+async function svgToPngDataURL(svgEl) {
+  return new Promise(resolve => {
+    try {
+      const clone = svgEl.cloneNode(true); clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+      const svgStr = new XMLSerializer().serializeToString(clone);
+      const svgBlob = new Blob([svgStr], { type: 'image/svg+xml;charset=utf-8' });
+      const url = URL.createObjectURL(svgBlob);
+      const img = new Image();
+      img.onload = () => {
+        const w = svgEl.width.baseVal.value || svgEl.viewBox.baseVal.width || 800;
+        const h = svgEl.height.baseVal.value || svgEl.viewBox.baseVal.height || 800;
+        const cvs = document.createElement('canvas'); cvs.width = w * 2; cvs.height = h * 2;
+        cvs.getContext('2d').drawImage(img, 0, 0, cvs.width, cvs.height);
+        URL.revokeObjectURL(url); resolve(cvs.toDataURL('image/png'));
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); resolve(null); }; img.src = url;
+    } catch(e) { resolve(null); }
+  });
+}
+
+async function buildPDFBase64() {
+  const el = document.getElementById('doc'); window.scrollTo(0, 0);
+  if (document.fonts && document.fonts.ready) await document.fonts.ready;
+  
+  // Convert default inline SVG to base64 for html2canvas if we aren't using a custom image
+  const logoWrap = document.getElementById('logo-wrap');
+  const svgEl = logoWrap ? logoWrap.querySelector('svg') : null;
+  let pngDataURL = null, imgEl = null;
+
+  if (svgEl) {
+    pngDataURL = await svgToPngDataURL(svgEl);
+    if (pngDataURL) {
+      imgEl = document.createElement('img'); imgEl.src = pngDataURL;
+      imgEl.style.cssText = svgEl.getAttribute('style') || 'max-width:100%;height:100%;display:block;margin:auto;';
+      logoWrap.replaceChild(imgEl, svgEl);
+    }
+  }
+
+  const docCanvas = await html2canvas(el, {
+    scale: 2.5, useCORS: true, allowTaint: false, logging: false, backgroundColor: '#ffffff',
+    scrollX: 0, scrollY: 0, windowWidth: el.scrollWidth, windowHeight: el.scrollHeight, imageTimeout: 15000
+  });
+
+  if (svgEl && imgEl && logoWrap.contains(imgEl)) logoWrap.replaceChild(svgEl, imgEl);
+
+  const imgData = docCanvas.toDataURL('image/jpeg', 0.95);
+  const { jsPDF } = window.jspdf;
+  const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true });
+  const PAGE_W = 210, PAGE_H = 297;
+  const ratio = docCanvas.height / docCanvas.width;
+  let imgW = PAGE_W, imgH = PAGE_W * ratio;
+  if (imgH > PAGE_H) { const s = PAGE_H / imgH; imgW *= s; imgH = PAGE_H; }
+  pdf.addImage(imgData, 'JPEG', (PAGE_W - imgW) / 2, 0, imgW, imgH);
+  return pdf.output('datauristring').split(',')[1];
+}
+
+/* ─── Initialization ────────────────────────────────────────────── */
+window.addEventListener('DOMContentLoaded', () => {
+  loadProfiles();
+  updateSelectDropdown();
+  syncProfileToHeader();
+  renderEditors();
+  sync();
+  initCompanyAutocomplete();
+  if (document.fonts && document.fonts.load) {
+    document.fonts.load('400 16pt "Noto Sans Arabic"').catch(() => {});
+    document.fonts.load('400 9pt "Noto Sans Arabic"').catch(() => {});
+  }
+});
+</script>
+</body>
+</html>
